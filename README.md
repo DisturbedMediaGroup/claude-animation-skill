@@ -144,7 +144,8 @@ That suite caught two real bugs during development, both of the silent kind that
    landed on the other's curves — with nothing raising.
 
 Tested on **Blender 4.1.1**. The code targets the 4.2 LTS API (the classic
-`action.fcurves.new()` path, which still works in 5.x), but 4.2 itself has not been measured.
+`action.fcurves.new()` path), but 4.2 itself has not been measured. On 4.4 and up it uses the
+slotted-Action API, because the classic path animates nothing there (4.4, 4.5) or is gone (5.x).
 
 ---
 

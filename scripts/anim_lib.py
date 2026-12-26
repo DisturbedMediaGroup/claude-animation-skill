@@ -1,9 +1,9 @@
 """
 anim_lib — shared core for cinematographic animation in Blender.
 
-Target: Blender 4.2 LTS and up. Uses the classic ``action.fcurves.new()`` path, which
-still works in 5.x; the slotted-Action API is deliberately avoided because it breaks
-on 4.2.
+Target: Blender 4.2 LTS and up. F-curves come from the slotted-Action API where it
+exists (4.4 and up) and from the classic ``action.fcurves`` before that. On 4.4 and 4.5
+the classic path leaves the object without a slot, so nothing moves; 5.0 removed it.
 
 Headless-safe: every function uses ``bpy.data`` and explicit objects. Nothing here
 reads ``bpy.context`` or calls ``bpy.ops``, so the same code runs in the Text Editor
@@ -24,6 +24,7 @@ import os
 import sys
 
 import bpy
+from bpy_extras import anim_utils
 from mathutils import Vector
 
 
@@ -178,10 +179,26 @@ def get_fcurve(id_data, data_path, index=0, group="", action_name=None):
     ensure_action for why sharing one silently corrupts the animation.
     """
     action = ensure_action(id_data, action_name)
+    if bpy.app.version >= (5, 0, 0):
+        return action.fcurve_ensure_for_datablock(
+            id_data, data_path, index=index, group_name=group)
+    if bpy.app.version >= (4, 4, 0):  # no group argument yet
+        return action.fcurve_ensure_for_datablock(id_data, data_path, index=index)
     for fc in action.fcurves:
         if fc.data_path == data_path and fc.array_index == index:
             return fc
     return action.fcurves.new(data_path=data_path, index=index, action_group=group)
+
+
+def existing_fcurves(id_data):
+    """The F-curves already on ``id_data``. Creates nothing."""
+    anim = id_data.animation_data
+    if anim is None or anim.action is None:
+        return []
+    if bpy.app.version < (4, 4, 0):
+        return anim.action.fcurves
+    channelbag = anim_utils.action_get_channelbag_for_slot(anim.action, anim.action_slot)
+    return channelbag.fcurves if channelbag else []
 
 
 def key(
@@ -805,11 +822,10 @@ def follow_through(driver_obj, follower_obj, data_path, delay_frames,
     mechanical. Delays at 24 fps live in FOLLOW_DELAY_24.
     """
     src = None
-    if driver_obj.animation_data and driver_obj.animation_data.action:
-        for fc in driver_obj.animation_data.action.fcurves:
-            if fc.data_path == data_path and fc.array_index == index:
-                src = fc
-                break
+    for fc in existing_fcurves(driver_obj):
+        if fc.data_path == data_path and fc.array_index == index:
+            src = fc
+            break
     if src is None:
         raise ValueError("driver has no fcurve for %s[%d]" % (data_path, index))
 
