@@ -1,8 +1,9 @@
 # bpy animation API
 
-**Target: Blender 4.2 LTS and up.** Everything here uses the classic `action.fcurves.new()` path,
-which still works in 5.x. The newer slotted-Action API (`fcurve_ensure_for_datablock`) is noted
-where relevant but not used — it breaks on 4.2.
+**Target: Blender 4.2 LTS and up.** 4.2 and 4.3 have only the classic
+`action.fcurves.new()` path. From 4.4 on use the slotted-Action API
+(`fcurve_ensure_for_datablock`): on 4.4 and 4.5 the classic path leaves the object without an
+action slot, so nothing moves and nothing raises, and 5.0 removed it.
 
 **Headless-safe.** Every snippet uses `bpy.data` and explicit objects, never `bpy.context` or
 `bpy.ops`. That means it runs identically in the Text Editor and under
@@ -100,8 +101,10 @@ if obj.animation_data is None:
 action = bpy.data.actions.new("Product_Move")
 obj.animation_data.action = action
 
-# 4.2 LTS path. Works in 5.x too.
-fc = action.fcurves.new(data_path="location", index=0, action_group="Transform")
+if hasattr(action, "fcurve_ensure_for_datablock"):  # Blender 4.4+
+    fc = action.fcurve_ensure_for_datablock(obj, "location", index=0)  # 5.0+ also takes group_name=
+else:
+    fc = action.fcurves.new(data_path="location", index=0, action_group="Transform")
 
 fc.auto_smoothing = 'CONT_ACCEL'        # or 'NONE' for local control
 fc.extrapolation  = 'CONSTANT'          # or 'LINEAR' for looping turntables
@@ -132,7 +135,10 @@ kp = fc.keyframe_points.insert(frame, value, options={'FAST'}, keyframe_type='KE
 **If an F-curve already exists, `fcurves.new()` raises.** Find it first:
 
 ```python
-def get_or_create_fcurve(action, data_path, index=0, group=""):
+def get_or_create_fcurve(id_data, data_path, index=0, group=""):
+    action = id_data.animation_data.action
+    if hasattr(action, "fcurve_ensure_for_datablock"):  # Blender 4.4+
+        return action.fcurve_ensure_for_datablock(id_data, data_path, index=index)
     for fc in action.fcurves:
         if fc.data_path == data_path and fc.array_index == index:
             return fc
