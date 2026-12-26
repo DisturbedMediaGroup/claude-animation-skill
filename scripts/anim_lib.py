@@ -778,6 +778,8 @@ def rack_focus(cam_obj, f_start, f_end, from_obj, to_obj, hold_frames=10,
     if focus is None:
         raise ValueError("camera has no dof.focus_object to animate")
 
+    # matrix_world of an Empty placed by this same script is stale until evaluated.
+    (scene or get_scene()).view_layers[0].update()
     a = from_obj.matrix_world.translation
     b = to_obj.matrix_world.translation
 
